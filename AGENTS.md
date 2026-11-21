@@ -21,6 +21,8 @@ Commit messages for commits made in the OpenCode and OpenChamber repositories mu
 
 ## Runtime Model
 
+OpenChamber supports only this project's OpenCode fork as its backend. This applies both to the bundled service and to any CLI selected to run the backend. Upstream OpenCode is a migration reference, not a supported backend; do not maintain fallback behavior for it.
+
 - Stable is the release package installed normally by the user. The coordinator does not launch, copy, hash, validate, or promote it.
 - Candidate is `packages\electron\dist\win-unpacked\OpenChamber.exe` (or `win-arm64-unpacked` on ARM64) built from the local checkout.
 - `scripts\Start-OpenChamberCandidate.ps1` starts Candidate in the configured Sandboxie box, normally `OpenChamberCandidate`. Candidate must never power the conversation that is repairing it.
@@ -39,7 +41,7 @@ Do not add custom runtime-root variables or paths. Existing OpenCode and OpenCha
 4. Regenerate the current OpenCode client contract and build its client/schema/protocol package graph.
 5. Link the generated local `@opencode/client`, `@opencode/schema`, and `@opencode/protocol` graph into every OpenChamber consumer with `scripts\Sync-OpenCodeSdk.ps1`.
 6. Modify OpenChamber against that local SDK and run focused checks in both repositories. A local CLI with the official SDK is not a valid coupled-API test.
-7. Run `dotnet .\scripts\ForkCoordinator.cs -- candidate-build`. It stages a local OpenCode CLI in the unpacked Candidate app without OpenCode's unused embedded Web UI.
+7. Run `dotnet .\scripts\ForkCoordinator.cs -- candidate-build`. It stages the fork's local Node service and native assets in the unpacked Candidate app.
 8. Run `scripts\Start-OpenChamberCandidate.ps1`, validate Candidate in Sandboxie, then report the result. There is no promotion step.
 
 ## Migration Review
@@ -47,6 +49,8 @@ Do not add custom runtime-root variables or paths. Existing OpenCode and OpenCha
 For migration work, you may dispatch at most one Astra subagent with the `xhigh` variant for a final review, only after the entire migration, including required validation, is complete. This permission does not authorize implementation delegation or intermediate reviews; all other subagent restrictions remain unchanged.
 
 ## Upstream Upgrade Checks
+
+Run tests and static checks (including `check:changed`) after the migration is complete, rather than after each commit.
 
 After each OpenChamber upstream upgrade, read `scripts.package` in `D:\OpenChamber\openchamber\packages\electron\package.json` and `scripts.type-check` in `D:\OpenChamber\openchamber\package.json`, including the implementations they invoke. Compare their stages and dependencies with `BuildApplication` in `scripts/ForkCoordinator.cs`: the coordinator bypasses these aggregate entrypoints to schedule work in parallel. Account for every added, removed, or reordered build/check step and update the coordinator's scheduling where needed before considering the upgrade complete. A successful local build alone does not establish that all upstream steps ran.
 
@@ -59,7 +63,7 @@ OpenChamber consumes `@opencode/client` and `@opencode/schema`; the local SDK gr
 - `bun run --cwd D:\OpenChamber\opencode\packages\protocol build`
 - `bun run --cwd D:\OpenChamber\opencode\packages\client build`
 
-All three SDK package versions must match OpenChamber's pinned root `@opencode/client` version and its schema/bundled CLI pins. Local links must cover the OpenChamber root and the `packages/ui`, `packages/web`, and `packages/vscode` workspaces, including the staged packages' internal dependency resolution. Do not edit generated SDK output by hand.
+All three SDK package versions must match OpenChamber's pinned root `@opencode/client` version and its schema/bundled server pins. Local links must cover the OpenChamber root and the `packages/ui`, `packages/web`, and `packages/vscode` workspaces, including the staged packages' internal dependency resolution. Do not edit generated SDK output by hand.
 
 Use each package's build script to produce fresh `dist` output. SDK manifest transformation lives in the C# file-based app `scripts/Stage-OpenCodeSdk.cs`; preserve peer dependency metadata and resolve workspace/catalog versions rather than installing source packages into consumers.
 
@@ -67,12 +71,12 @@ SDK linking is all-or-restore: publish-shaped client/schema/protocol packages wi
 
 ## Candidate Build
 
-Candidate and installable-package builds bundle the CLI from `D:\OpenChamber\opencode` with `OPENCODE_CHANNEL=dev`. The Windows bundle is a GUI-subsystem executable used only as an OpenChamber child with redirected standard handles; packaged validation must reject a console-subsystem artifact. It stages the verified executable directly in the unpacked Electron app; it never copies an application or CLI into a slot. The OpenCode build clears its own `dist` before compiling, so the staged Candidate app, not `packages\cli\dist`, is the runnable artifact. Native helper preparation belongs to Core (Recycle Bin) and Util (Windows process broker). Managed shutdown uses official `serve --stdio` and stdin EOF, without a private capability marker.
+Candidate and installable-package builds bundle OpenCode's dev-channel Node service from `D:\OpenChamber\opencode` into `resources\opencode-server`. The GUI-subsystem Electron host runs `serve.mjs` in Node mode with redirected handles. Windows process bindings match the target architecture; the independent NativeAOT broker stays x64 on x64 and ARM64. Core owns the Recycle Bin DLL and Util owns the broker. Managed shutdown uses `serve --stdio` and stdin EOF. Terminals resolve the user's CLI from PATH.
 
 Before any Electron packaging build, the coordinator uses `vswhere` to discover a complete Visual Studio 2022 instance with `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, then runs its Developer Shell by installation path for the target architecture. Do not hard-code an installation directory or instance ID.
 
 ## Release Contract
 
-Installable packaging is a separate clean-source boundary owned by `scripts\ForkCoordinator.cs`. It requires clean `local` and `dev` worktrees at their current commits, rebuilds OpenCode with channel `dev`, verifies the packaged CLI's `opencode-dev.db` path, validates updater metadata, and stages immutable artifacts under `D:\OpenChamber\release`. It never uploads or installs a package. The user installs a validated package to update Stable.
+Installable packaging is a separate clean-source boundary owned by `scripts\ForkCoordinator.cs`. It requires clean `local` and `dev` worktrees, boots the packaged service against a temporary dev database, checks the fork API and EOF shutdown, validates updater metadata, and stages artifacts under `D:\OpenChamber\release`. `release.json` retains each installer artifact's SHA-256; `bundledOpenCodeTreeBlake3` covers every file under `opencode-server` using `b3sum`. Its input is `openchamber-service-tree-v1\0`, then files sorted by ordinal slash-separated relative path: little-endian 32-bit UTF-8 name length, name, little-endian 64-bit content length, contents. Packaging never uploads or installs a package.
 
 Use PowerShell Core 7 through `pwsh`. Scripts and manually edited text files on this machine use CRLF line endings.

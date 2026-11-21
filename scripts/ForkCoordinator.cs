@@ -2,6 +2,7 @@
 #:property PublishAot=false
 #:include Coordinator.Common.cs
 #:include Build.Processes.cs
+#:include ServiceTreeDigest.cs
 
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
@@ -68,21 +69,16 @@ static void BuildCandidate(CoordinatorConfig config, string coordinatorRoot)
     );
     BuildApplication(config, coordinatorRoot, bunExecutable, environment, release: false);
     Coordinator.Run("node", [Path.Combine(electronRoot, "scripts", "package.mjs"), "--win", $"--{architecture}", "--dir", "--publish=never"], electronRoot, environment);
-    Coordinator.Run(bunExecutable, ["run", "--cwd", electronRoot, "verify:opencode-cli:packaged"], coordinatorRoot, environment);
+    Coordinator.Run(bunExecutable, ["run", "--cwd", electronRoot, "verify:opencode-server:packaged"], coordinatorRoot, environment);
 
     var unpackedDirectory = GetUnpackedDirectory(config);
     var openChamberBinary = Path.Combine(unpackedDirectory, "OpenChamber.exe");
-    var bundledOpenCode = Path.Combine(unpackedDirectory, "resources", "opencode-cli", "opencode.exe");
-    var recycleHelper = Path.Combine(Path.GetDirectoryName(bundledOpenCode)!, "OpenCode.Windows.RecycleBin.dll");
-    var processBroker = Path.Combine(Path.GetDirectoryName(bundledOpenCode)!, "OpenCode.ProcessBroker.exe");
+    var service = Path.Combine(unpackedDirectory, "resources", "opencode-server");
     var openChamberVersion = Coordinator.GetPinnedOpenChamberVersion(config);
     var openCodeVersion = Coordinator.GetPinnedOpenCodeVersion(config);
     if (Coordinator.GetOpenChamberBinaryVersion(openChamberBinary) != openChamberVersion)
         throw new InvalidOperationException("Packaged OpenChamber version does not match the current checkout.");
-    Coordinator.AssertOpenCodeBinaryVersion(bundledOpenCode, openCodeVersion, coordinatorRoot);
-    AssertWindowsGuiSubsystem(bundledOpenCode);
-    RequireFile(recycleHelper);
-    AssertWindowsProcessBroker(processBroker, coordinatorRoot);
+    AssertForkService(service, openChamberBinary, coordinatorRoot, CurrentCommit(config.OpenCodeRoot, coordinatorRoot));
     Console.WriteLine($"Candidate app ready: {openChamberBinary} (OpenChamber {openChamberVersion}, OpenCode {openCodeVersion})");
 }
 
@@ -142,7 +138,7 @@ static void BuildReleasePackage(CoordinatorConfig config, string coordinatorRoot
             electronRoot,
             environment
         );
-        Coordinator.Run(bunExecutable, ["run", "--cwd", electronRoot, "verify:opencode-cli:packaged"], coordinatorRoot, environment);
+        Coordinator.Run(bunExecutable, ["run", "--cwd", electronRoot, "verify:opencode-server:packaged"], coordinatorRoot, environment);
 
         var installerPath = Path.Combine(distRoot, $"OpenChamber-{openChamberVersion}-win-{architecture}.exe");
         var blockmapPath = $"{installerPath}.blockmap";
@@ -151,15 +147,9 @@ static void BuildReleasePackage(CoordinatorConfig config, string coordinatorRoot
         RequireFile(blockmapPath);
         RequireFile(updateManifestPath);
         var unpackedName = architecture == "x64" ? "win-unpacked" : "win-arm64-unpacked";
-        var bundledOpenCode = Path.Combine(distRoot, unpackedName, "resources", "opencode-cli", "opencode.exe");
+        var service = Path.Combine(distRoot, unpackedName, "resources", "opencode-server");
         RequireFile(Path.Combine(distRoot, unpackedName, "resources", "elevate.exe"));
-        var recycleHelper = Path.Combine(Path.GetDirectoryName(bundledOpenCode)!, "OpenCode.Windows.RecycleBin.dll");
-        var processBroker = Path.Combine(Path.GetDirectoryName(bundledOpenCode)!, "OpenCode.ProcessBroker.exe");
-        Coordinator.AssertOpenCodeBinaryVersion(bundledOpenCode, openCodeVersion, coordinatorRoot);
-        AssertWindowsGuiSubsystem(bundledOpenCode);
-        RequireFile(recycleHelper);
-        AssertWindowsProcessBroker(processBroker, coordinatorRoot);
-        AssertReleaseDatabasePath(bundledOpenCode, stagingDirectory, coordinatorRoot, "opencode-dev.db");
+        AssertForkService(service, Path.Combine(distRoot, unpackedName, "OpenChamber.exe"), coordinatorRoot, openCodeCommit);
         Coordinator.Run(
             "node",
             [Path.Combine(electronRoot, "scripts", "verify-update-manifest.mjs"), updateManifestPath, openChamberVersion, installerPath],
@@ -194,7 +184,7 @@ static void BuildReleasePackage(CoordinatorConfig config, string coordinatorRoot
             openCodeVersion,
             openCodeChannel = "dev",
             defaultOpenCodeDatabase = "opencode-dev.db",
-            bundledOpenCodeSha256 = Coordinator.Sha256(bundledOpenCode),
+            bundledOpenCodeTreeBlake3 = ServiceTreeDigest.Blake3(service),
             source = new { openChamberCommit, openCodeCommit },
             preparedAt = DateTimeOffset.UtcNow.ToString("O"),
             artifacts = copiedArtifacts,
@@ -233,7 +223,9 @@ static void BuildApplication(CoordinatorConfig config, string coordinatorRoot, s
     var branches = new List<BuildBranch>
     {
         new("Web assets", Script(electron, "build:web-assets")),
-        new("OpenCode CLI", Script(electron, "prepare:opencode-cli"), Script(electron, "verify:opencode-cli")),
+        new("OpenCode service", Script(Path.Combine(config.OpenCodeRoot, "packages", "util"), "build:windows-process-broker"),
+            Script(Path.Combine(config.OpenCodeRoot, "packages", "core"), "build:windows-recycle"),
+            Script(electron, "prepare:opencode-server"), Script(electron, "verify:opencode-server")),
         new("Ripgrep", Script(electron, "prepare:ripgrep")),
         new("Electron main", Script(electron, "bundle:main")),
         new("Native modules", Script(electron, "rebuild:native")),
@@ -287,7 +279,6 @@ static void BuildApplication(CoordinatorConfig config, string coordinatorRoot, s
 static Dictionary<string, string?> BuildEnvironment(CoordinatorConfig config, string architecture) => new(StringComparer.OrdinalIgnoreCase)
 {
     ["OPENCHAMBER_OPENCODE_SOURCE_DIR"] = config.OpenCodeRoot,
-    ["OPENCHAMBER_OPENCODE_CLI_VERSION"] = Coordinator.GetPinnedOpenCodeVersion(config),
     ["OPENCHAMBER_TARGET_ARCH"] = architecture,
     ["OPENCODE_WINDOWS_PROCESS_BROKER_PREBUILT"] = null,
     ["XDG_CACHE_HOME"] = null,
@@ -372,25 +363,15 @@ static void EnsureWorktreeClean(string repository, string workingDirectory)
 static string CurrentCommit(string repository, string workingDirectory) =>
     Coordinator.Capture("git", ["-C", repository, "rev-parse", "HEAD"], workingDirectory).Trim();
 
-static void AssertReleaseDatabasePath(string binary, string stagingDirectory, string workingDirectory, string expectedDatabase)
+static void AssertForkService(string service, string runtime, string coordinator, string commit)
 {
-    var sandbox = Path.Combine(stagingDirectory, "database-verification");
-    try
-    {
-        var output = Coordinator.Capture(binary, ["debug", "paths", "db"], workingDirectory, new Dictionary<string, string?>
-        {
-            ["XDG_DATA_HOME"] = sandbox,
-            ["OPENCODE_DB"] = null,
-        });
-        var actual = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).LastOrDefault() ?? "";
-        var expected = Path.Combine(sandbox, "opencode", expectedDatabase);
-        if (!Path.GetFullPath(actual).Equals(Path.GetFullPath(expected), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Release OpenCode database mismatch: expected {expected}, got {actual}.");
-    }
-    finally
-    {
-        if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true);
-    }
+    var assets = Path.Combine(service, "assets");
+    if (Coordinator.ReadJsonString(Path.Combine(assets, "manifest.json"), "fork", "commit") != commit)
+        throw new InvalidOperationException("The packaged OpenCode service does not identify the selected fork commit.");
+    AssertWindowsGuiSubsystem(runtime);
+    RequireFile(Path.Combine(assets, "OpenCode.Windows.RecycleBin.dll"));
+    AssertWindowsProcessBroker(Path.Combine(assets, "OpenCode.ProcessBroker.exe"), coordinator);
+    Coordinator.Run("node", [Path.Combine(coordinator, "scripts", "verify-fork-service.mjs"), runtime, service], coordinator);
 }
 
 static void AssertWindowsGuiSubsystem(string binary)

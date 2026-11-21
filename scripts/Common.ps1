@@ -105,7 +105,8 @@ function Get-PinnedOpenCodeVersion {
     }
   }
   $electron = Get-Content -LiteralPath (Join-Path $Config.OpenChamberRoot 'packages/electron/package.json') -Raw | ConvertFrom-Json
-  if ($electron.opencodeCli.version -ne $version) { throw 'Bundled OpenCode CLI and client versions must match.' }
+  $bundledVersion = $electron.devDependencies.'@opencode/server' ?? $electron.opencodeCli.version
+  if ($bundledVersion -ne $version) { throw 'Bundled OpenCode and client versions must match.' }
   return $version
 }
 

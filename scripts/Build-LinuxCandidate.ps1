@@ -30,13 +30,15 @@ foreach ($name in @('opencode', 'openchamber')) {
   if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "$name/package.json") -PathType Leaf)) { throw "Missing source package: $name" }
 }
 New-Item -ItemType Directory -Path $BuildRoot -Force | Out-Null
+$sourceCommit = (git -C (Join-Path $SourceRoot 'opencode') rev-parse --verify HEAD | Out-String).Trim()
+if ($LASTEXITCODE -or $sourceCommit -notmatch '^[a-fA-F0-9]{40}$') { throw 'Cannot identify the OpenCode source commit.' }
 Set-Content -LiteralPath $marker -Value $SourceRoot -Encoding utf8NoBOM
 foreach ($name in @('opencode', 'openchamber')) {
   Invoke-NativeCommand rsync @(
     '-a', '--delete', '--omit-dir-times', '--no-perms',
     '--exclude=.git', '--exclude=node_modules', '--exclude=dist', '--exclude=dist-bundle',
     '--exclude=.cache', '--exclude=.turbo', '--exclude=*.tsbuildinfo', '--exclude=.env', '--exclude=.env.local',
-    '--exclude=/packages/electron/resources/web-dist', '--exclude=/packages/electron/resources/opencode-cli',
+    '--exclude=/packages/electron/resources/web-dist', '--exclude=/packages/electron/resources/opencode-server',
     "$SourceRoot/$name/", "$BuildRoot/$name/"
   )
 }
@@ -53,6 +55,7 @@ Invoke-WithProcessEnvironment -Variables @{
   OPENCODE_VERSION = Get-PinnedOpenCodeVersion -Config $config
   OPENCODE_RELEASE = $null
   OPENCHAMBER_OPENCODE_SOURCE_DIR = $config.OpenCodeRoot
+  OPENCHAMBER_OPENCODE_SOURCE_COMMIT = $sourceCommit
   OPENCHAMBER_TARGET_ARCH = 'x64'
 } -ScriptBlock {
   foreach ($root in @($config.OpenCodeRoot, $config.OpenChamberRoot)) {
@@ -62,7 +65,7 @@ Invoke-WithProcessEnvironment -Variables @{
   & (Join-Path $PSScriptRoot 'Sync-OpenCodeSdk.ps1') -Config $config
   Invoke-NativeCommand bun @('run', '--cwd', (Join-Path $config.OpenChamberRoot 'packages/sdk'), 'build')
   $electron = Join-Path $config.OpenChamberRoot 'packages/electron'
-  foreach ($step in @('build:web-assets', 'prepare:opencode-cli', 'verify:opencode-cli', 'bundle:main', 'rebuild:native')) {
+  foreach ($step in @('build:web-assets', 'prepare:opencode-server', 'verify:opencode-server', 'prepare:ripgrep', 'bundle:main', 'rebuild:native')) {
     Invoke-NativeCommand bun @('run', '--cwd', $electron, $step)
   }
   Invoke-InDirectory -Path $electron -ScriptBlock {

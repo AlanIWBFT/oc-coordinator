@@ -317,11 +317,12 @@ static void PrepareX64WindowsProcessBroker(
 
 static string ResolveBuildBunExecutable(string coordinatorRoot)
 {
-    var bunExecutable = Path.GetFullPath(Path.Combine(coordinatorRoot, "..", "bun-v1.4.4-release", "bun.exe"));
+    const string expectedVersion = "1.4.5";
+    var bunExecutable = Path.GetFullPath(Path.Combine(coordinatorRoot, "..", $"bun-v{expectedVersion}-release", "bun.exe"));
     RequireFile(bunExecutable);
     var version = Coordinator.Capture(bunExecutable, ["--version"], coordinatorRoot).Trim();
-    if (version != "1.4.4")
-        throw new InvalidOperationException($"Expected Bun 1.4.4 at {bunExecutable}, got {version}.");
+    if (version != expectedVersion)
+        throw new InvalidOperationException($"Expected Bun {expectedVersion} at {bunExecutable}, got {version}.");
     return bunExecutable;
 }
 

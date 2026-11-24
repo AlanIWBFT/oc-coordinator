@@ -13,7 +13,9 @@ if (-not $IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchi
   throw 'Linux Candidate builds currently require a native Linux x86-64 host.'
 }
 $bunVersion = (& bun --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $bunVersion -notmatch '^1\.4\.') { throw "Linux builds require Bun 1.4.x, got: $bunVersion" }
+if ($LASTEXITCODE -ne 0 -or $bunVersion -notmatch '^1\.4\.\d+$' -or [version]$bunVersion -lt [version]'1.4.5') {
+  throw "Linux builds require Bun 1.4.5 or a later 1.4.x release, got: $bunVersion"
+}
 foreach ($tool in @('node', 'rsync')) { Get-Command $tool -ErrorAction Stop | Out-Null }
 if (-not $PrepareOnly) { Get-Command dotnet -ErrorAction Stop | Out-Null }
 $SourceRoot = [IO.Path]::GetFullPath($SourceRoot)

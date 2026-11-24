@@ -12,7 +12,7 @@ Candidate isolation requires Sandboxie-Plus. The default launcher is `C:\Program
 
 - `D:\OpenChamber\openchamber`: local OpenChamber fork.
 - `D:\OpenChamber\opencode`: local OpenCode fork and source build input.
-- `D:\OpenChamber\bun-v1.4.4-release\bun.exe`: verified official Bun 1.4.4 runtime used by Windows Candidate and release builds.
+- `D:\OpenChamber\bun-v1.4.5-release\bun.exe`: verified official Bun 1.4.5 runtime used by Windows Candidate and release builds.
 - `D:\OpenChamber\openchamber\packages\electron\dist\win-unpacked`: x64 Candidate app built from the local checkout.
 - `D:\OpenChamber\openchamber\packages\electron\dist\win-arm64-unpacked`: ARM64 Candidate app built from the local checkout.
 - `D:\OpenChamber\release`: atomically prepared Windows release directories.
@@ -24,7 +24,7 @@ The installed release package is Stable. It is an ordinary user installation, no
 
 ### Linux x86-64 Candidate
 
-Linux builds use Bun 1.4.x, Node.js 22 or newer, PowerShell Core 7, rsync, and a .NET SDK supporting C# file-based apps for SDK staging.
+Linux builds use Bun 1.4.5 or a later 1.4.x release, Node.js 22 or newer, PowerShell Core 7, rsync, and a .NET SDK supporting C# file-based apps for SDK staging.
 
 ```powershell
 pwsh -NoProfile -File scripts/Build-LinuxCandidate.ps1
@@ -122,7 +122,7 @@ Run `scripts\Get-UpstreamRebaseContext.ps1` to inspect local branches, worktree 
 
 `candidate-build` regenerates and links the SDK, packages the fork's dev-channel service under `resources/opencode-server`, and produces an unpacked application with `--dir --publish=never`. The coordinator verifies the Electron version, the service's fork commit and native assets, then uses the packaged Electron Node runtime to check the fork API, isolated `opencode-dev.db`, and shutdown on stdin EOF. The launcher uses Sandboxie's `/wait` mode and returns after Candidate exits.
 
-Windows `candidate-build` and `release-build` use `D:\OpenChamber\bun-v1.4.4-release\bun.exe` and verify its version before starting the build. The coordinator sets `PATH`, `BUN`, `npm_execpath`, and `OPENCHAMBER_OPENCODE_BUN_RUNTIME` so SDK generation, packaging, and bundled OpenCode compilation use that same runtime.
+Windows `candidate-build` and `release-build` use `D:\OpenChamber\bun-v1.4.5-release\bun.exe` and verify its version before starting the build. The coordinator sets `PATH`, `BUN`, `npm_execpath`, and `OPENCHAMBER_OPENCODE_BUN_RUNTIME` so SDK generation, packaging, and service bundling use that Bun executable. The packaged service runs on Electron's Node runtime.
 
 ### Windows installer migration checks
 

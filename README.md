@@ -110,6 +110,12 @@ Upstream rebases are decision-heavy maintenance and are always performed manuall
 
 Run `scripts\Get-UpstreamRebaseContext.ps1` to inspect local branches, worktree states, the OpenChamber target branch, the pinned SDK version, and the expected OpenCode release tag. The command is read-only and never fetches missing refs.
 
+When replaying older patches:
+
+- OpenChamber publishes the running desktop port separately from the saved port preference. Skip the older conditional write to `desktopLocalPort` (`2a55c117b5`).
+- OpenChamber v2.8.1 resolves the request directory for tool output by session ID and writes the response to the displayed store. Keep the cross-directory regression test from `ebbe7be692`; the hook itself is upstream.
+- OpenCode v2.4.2 already tries the system ripgrep first. The remaining part of `6affabe46f` passes the thread count from `RIPGREP_CONFIG_PATH` to local searches while keeping upstream's `--no-config` for other options.
+
 ## Coupled Development
 
 1. Use the normally installed release package as Stable. Do not start the development conversation from Candidate.

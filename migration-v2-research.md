@@ -125,6 +125,8 @@ Preserve all local features. Prefer rebase and small adaptations at upstream ext
 
 18. Retain upstream Script global `fetch` unchanged. User accepts that it is separate from native tool permissions, the 64-tool-call counter and native network concurrency 4; retain its official per-request timeout and response handling. Do not add local HTTP policy/limit wrappers. The 1 MiB retained result/log limit remains distinct from response size.
 
+    **2026-12-01 update to decisions 17–18:** Script now uses the upstream defaults for tool-call count and retained output. The fork removed both caps; reconsider them only if actual usage shows a problem.
+
 19. Keep backend-authoritative archive state. Restore a small archive/unarchive API capability using the existing backend field and V2 projection; have OpenChamber's existing batch entrypoint call it. Preserve closing/invalidation of persistent lanes on archive, rejecting new commands while archived, and restoring execution on unarchive. This does not authorize changing archive into cancellation of all model work.
 
 ### Decision 50: application-page startup

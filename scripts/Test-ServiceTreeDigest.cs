@@ -1,5 +1,6 @@
 #!/usr/bin/env dotnet
 #:property PublishAot=false
+#:package System.IO.Hashing@11.0.0
 #:include ServiceTreeDigest.cs
 
 using LocalFork;
@@ -17,14 +18,16 @@ try
     }
     var left = Assemble("left", false);
     var right = Assemble("right", true);
-    var expected = ServiceTreeDigest.Blake3(left);
-    if (ServiceTreeDigest.Blake3(right) != expected) throw new Exception("Digest depends on root or creation order");
+    // Reference digest from xxhsum -H128 over the framed fixture files.
+    const string expected = "78c2bfb7a792947067eceb8f818d717c";
+    if (ServiceTreeDigest.Xxh128(left) != expected) throw new Exception("Service tree digest differs from the XXH128 reference");
+    if (ServiceTreeDigest.Xxh128(right) != expected) throw new Exception("Digest depends on root or creation order");
     var dll = Path.Combine(right, "assets", "native.dll");
     File.WriteAllText(dll, "edit");
-    if (ServiceTreeDigest.Blake3(right) == expected) throw new Exception("Missed nested asset content");
+    if (ServiceTreeDigest.Xxh128(right) == expected) throw new Exception("Missed nested asset content");
     File.WriteAllText(dll, "same");
     File.Move(dll, dll + ".renamed");
-    if (ServiceTreeDigest.Blake3(right) == expected) throw new Exception("Missed renamed asset");
-    Console.WriteLine("Service directory digest: relocation, ordering, nested edit and rename passed.");
+    if (ServiceTreeDigest.Xxh128(right) == expected) throw new Exception("Missed renamed asset");
+    Console.WriteLine("Service directory digest: XXH128 reference, relocation, ordering, nested edit and rename passed.");
 }
 finally { Directory.Delete(root, true); }

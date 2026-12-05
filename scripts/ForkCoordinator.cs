@@ -1,5 +1,6 @@
 #!/usr/bin/env dotnet
 #:property PublishAot=false
+#:package System.IO.Hashing@11.0.0
 #:include Coordinator.Common.cs
 #:include Build.Processes.cs
 #:include ServiceTreeDigest.cs
@@ -184,7 +185,7 @@ static void BuildReleasePackage(CoordinatorConfig config, string coordinatorRoot
             openCodeVersion,
             openCodeChannel = "dev",
             defaultOpenCodeDatabase = "opencode-dev.db",
-            bundledOpenCodeTreeBlake3 = ServiceTreeDigest.Blake3(service),
+            bundledOpenCodeTreeXxh128 = ServiceTreeDigest.Xxh128(service),
             source = new { openChamberCommit, openCodeCommit },
             preparedAt = DateTimeOffset.UtcNow.ToString("O"),
             artifacts = copiedArtifacts,

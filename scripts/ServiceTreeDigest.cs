@@ -1,40 +1,32 @@
-using System.Diagnostics;
+using System.Buffers.Binary;
+using System.IO.Hashing;
 using System.Text;
 
 namespace LocalFork;
 
 internal static class ServiceTreeDigest
 {
-    public static string Blake3(string directory)
+    public static string Xxh128(string directory)
     {
         var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(directory, file).Replace('\\', '/'))
             .Order(StringComparer.Ordinal).ToArray();
         if (files.Length == 0) throw new InvalidOperationException($"Empty service directory: {directory}");
-        var start = new ProcessStartInfo("b3sum") {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
-        };
-        start.ArgumentList.Add("--no-names");
-        using var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot start b3sum.");
-        var digest = child.StandardOutput.ReadToEndAsync();
-        using (var pipe = child.StandardInput.BaseStream)
-        using (var writer = new BinaryWriter(pipe, Encoding.UTF8, leaveOpen: true))
+        var hash = new XxHash128();
+        hash.Append("openchamber-service-tree-v1\0"u8);
+        Span<byte> nameLength = stackalloc byte[sizeof(int)];
+        Span<byte> fileLength = stackalloc byte[sizeof(long)];
+        foreach (var relative in files)
         {
-            writer.Write("openchamber-service-tree-v1\0"u8);
-            foreach (var relative in files)
-            {
-                var name = Encoding.UTF8.GetBytes(relative);
-                using var file = File.OpenRead(Path.Combine(directory, relative));
-                writer.Write(name.Length);
-                writer.Write(name);
-                writer.Write(file.Length);
-                file.CopyTo(pipe);
-            }
+            var name = Encoding.UTF8.GetBytes(relative);
+            using var file = File.OpenRead(Path.Combine(directory, relative));
+            BinaryPrimitives.WriteInt32LittleEndian(nameLength, name.Length);
+            hash.Append(nameLength);
+            hash.Append(name);
+            BinaryPrimitives.WriteInt64LittleEndian(fileLength, file.Length);
+            hash.Append(fileLength);
+            hash.Append(file);
         }
-        child.WaitForExit();
-        var value = digest.GetAwaiter().GetResult().Trim();
-        if (child.ExitCode != 0 || value.Length != 64 || !value.All(char.IsAsciiHexDigit))
-            throw new InvalidOperationException($"b3sum could not digest {directory}.");
-        return value.ToLowerInvariant();
+        return Convert.ToHexStringLower(hash.GetCurrentHash());
     }
 }

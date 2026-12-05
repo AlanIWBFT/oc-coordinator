@@ -71,7 +71,7 @@ SDK linking is all-or-restore: publish-shaped client/schema/protocol packages wi
 
 ## Candidate Build
 
-Candidate and installable-package builds bundle OpenCode's dev-channel Node service from `D:\OpenChamber\opencode` into `resources\opencode-server`. The GUI-subsystem Electron host runs `serve.mjs` in Node mode with redirected handles. Windows process bindings match the target architecture; the independent NativeAOT broker stays x64 on x64 and ARM64. Core owns the Recycle Bin DLL and Util owns the broker. Managed shutdown uses `serve --stdio` and stdin EOF. Terminals resolve the user's CLI from PATH.
+Candidate and installable-package builds bundle OpenCode's dev-channel Node service from `D:\OpenChamber\opencode` into `resources\opencode-server`. The GUI-subsystem Electron host runs `serve.mjs` in Node mode with redirected handles. Windows process bindings match the target architecture; the independent NativeAOT broker stays x64 on x64 and ARM64. Core owns the Recycle Bin DLL and Util owns the broker. On Windows the OpenChamber service owns the `serve --stdio` pipe and stops its managed OpenCode on EOF. Other platforms use upstream signal-based shutdown and recovery where available. Terminals resolve the user's CLI from PATH.
 
 Before any Electron packaging build, the coordinator uses `vswhere` to discover a complete Visual Studio 2022 instance with `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, then runs its Developer Shell by installation path for the target architecture. Do not hard-code an installation directory or instance ID.
 

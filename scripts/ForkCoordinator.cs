@@ -218,8 +218,7 @@ static void BuildApplication(CoordinatorConfig config, string coordinatorRoot, s
     var root = config.OpenChamberRoot;
     var electron = Path.Combine(root, "packages", "electron");
     BuildCommand Script(string directory, string name) => new(bunExecutable, ["run", "--cwd", directory, name], coordinatorRoot);
-    // build:web-assets owns SDK -> Web -> staging. Root checks use source mappings,
-    // and the main bundler keeps the backend external, so neither reads that SDK dist.
+    // The main bundle snapshots the staged Web server and OpenCode resources.
     var branches = new List<BuildBranch>
     {
         new("Web assets", Script(electron, "build:web-assets")),
@@ -227,7 +226,7 @@ static void BuildApplication(CoordinatorConfig config, string coordinatorRoot, s
             Script(Path.Combine(config.OpenCodeRoot, "packages", "core"), "build:windows-recycle"),
             Script(electron, "prepare:opencode-server"), Script(electron, "verify:opencode-server")),
         new("Ripgrep", Script(electron, "prepare:ripgrep")),
-        new("Electron main", Script(electron, "bundle:main")),
+        new("Notifier", Script(electron, "build:notifier")),
         new("Native modules", Script(electron, "rebuild:native")),
         new("Type-check", Script(root, "type-check")),
     };
@@ -256,6 +255,7 @@ static void BuildApplication(CoordinatorConfig config, string coordinatorRoot, s
             ["OPENCHAMBER_NATIVE_REBUILD_PATH"] = rebuildPath,
         };
         BuildProcesses.Run(branches, buildEnvironment);
+        BuildProcesses.Run([new("Electron main", Script(electron, "bundle:main"))], buildEnvironment);
     }
     catch (Exception error) { buildFailure = error; throw; }
     finally

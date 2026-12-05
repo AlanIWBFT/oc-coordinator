@@ -46,6 +46,8 @@ Do not add custom runtime-root variables or paths. Existing OpenCode and OpenCha
 
 ## Migration Review
 
+Document fork-only behavior in the local fork and cover it with local tests. When an upstream contributor rule asks for a companion edit or PR in an external repository (such as the official model-tools guide), do not change it to describe fork behavior. External publication is separate work and requires an explicit request.
+
 For migration work, you may dispatch at most one Astra subagent with the `xhigh` variant for a final review, only after the entire migration, including required validation, is complete. This permission does not authorize implementation delegation or intermediate reviews; all other subagent restrictions remain unchanged.
 
 ## Upstream Upgrade Checks
